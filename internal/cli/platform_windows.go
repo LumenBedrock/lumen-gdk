@@ -8,13 +8,20 @@ import (
 	"os/exec"
 	"syscall"
 
+	"github.com/liteldev/LeviLauncher/internal/apppath"
 	"golang.org/x/sys/windows"
 )
 
-// ProgramName is how help and hints name the program.
-const ProgramName = "LeviLauncher.exe"
+// ProgramName is how help and hints name the program. Lumen change: a
+// variable set before the hint tables that use it, "lumen-gdk.exe" there.
+var ProgramName = func() string {
+	if apppath.LumenGDK() {
+		return "lumen-gdk.exe"
+	}
+	return "LeviLauncher.exe"
+}()
 
-const overviewShellNote = "\nThe program does not wait in cmd.exe and some shells; use\n'start /wait LeviLauncher.exe ...' or pipe its output to see results and\n%ERRORLEVEL%.\n"
+var overviewShellNote = "\nThe program does not wait in cmd.exe and some shells; use\n'start /wait " + ProgramName + " ...' or pipe its output to see results and\n%ERRORLEVEL%.\n"
 
 var (
 	testErrProcessAccessDenied error = windows.ERROR_ACCESS_DENIED

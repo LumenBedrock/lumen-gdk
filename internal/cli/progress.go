@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -20,9 +21,10 @@ import (
 type progressMode int
 
 const (
-	progressOff   progressMode = iota // -q, --json, or not a console without -v
-	progressLine                      // stderr is a console: one redrawn line
-	progressPlain                     // -v without a console: one line per phase
+	progressOff     progressMode = iota // -q, --json, or not a console without -v
+	progressLine                        // stderr is a console: one redrawn line
+	progressPlain                       // -v without a console: one line per phase
+	progressMachine                     // Lumen change: LauncherMode (lumen.go), one JSON line per update, also with --json
 )
 
 // Progress reports the progress of a long operation on stderr:
@@ -47,6 +49,8 @@ type Progress struct {
 func newProgress(c *Ctx) *Progress {
 	p := &Progress{c: c, width: consoleWidth}
 	switch {
+	case machineProgress:
+		p.mode = progressMachine
 	case c.G.Quiet || c.G.JSON:
 		p.mode = progressOff
 	case c.streams.StderrConsole:
@@ -79,11 +83,34 @@ func (p *Progress) Phase(format string, a ...any) {
 		p.drawLocked(label)
 	case progressPlain:
 		fmt.Fprintf(p.c.errw, "%s\n", label)
+	case progressMachine:
+		p.machineLocked(0, 0)
 	}
+}
+
+// machine writes {"progress":{"phase","done","total"}} on stderr, at most
+// every 250 ms unless the phase is finished or starts (total 0).
+func (p *Progress) machine(done, total int64) {
+	p.c.errMu.Lock()
+	defer p.c.errMu.Unlock()
+	if total > 0 && done < total && time.Since(p.lastDraw) < 250*time.Millisecond {
+		return
+	}
+	p.machineLocked(done, total)
+}
+
+func (p *Progress) machineLocked(done, total int64) {
+	b, _ := json.Marshal(map[string]any{"progress": map[string]any{"phase": p.label, "done": done, "total": total}})
+	fmt.Fprintf(p.c.errw, "%s\n", b)
+	p.lastDraw = time.Now()
 }
 
 // Bytes shows byte progress of the current phase.
 func (p *Progress) Bytes(done, total int64) {
+	if p.mode == progressMachine {
+		p.machine(done, total)
+		return
+	}
 	if total > 0 {
 		p.status(fmt.Sprintf("%3d%%  %s / %s", percent(done, total), Size(done), Size(total)), done >= total)
 	} else {
@@ -93,6 +120,10 @@ func (p *Progress) Bytes(done, total int64) {
 
 // Count shows item progress of the current phase: "3/10 files".
 func (p *Progress) Count(done, total int64, unit string) {
+	if p.mode == progressMachine {
+		p.machine(done, total)
+		return
+	}
 	s := fmt.Sprintf("%d", done)
 	if total > 0 {
 		s = fmt.Sprintf("%d/%d", done, total)
@@ -105,6 +136,10 @@ func (p *Progress) Count(done, total int64, unit string) {
 
 // Percent shows a percentage of the current phase.
 func (p *Progress) Percent(pct float64) {
+	if p.mode == progressMachine {
+		p.machine(int64(pct*10), 1000)
+		return
+	}
 	p.status(fmt.Sprintf("%3.0f%%", pct), pct >= 100)
 }
 

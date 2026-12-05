@@ -10,9 +10,23 @@ package apppath
 import (
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 )
+
+// Lumen change: lumenGDK is true in lumen-gdk.exe, the binary built from
+// cmd/lumen-gdk. It is read from the binary's own build information, so it
+// holds before any package variable is set and however the program is
+// started. lumen-gdk then keeps every file of its own in
+// %LOCALAPPDATA%\Lumen\gdk, apart from LeviLauncher's folders (see LocalDir).
+var lumenGDK = func() bool {
+	bi, ok := debug.ReadBuildInfo()
+	return ok && strings.HasSuffix(bi.Path, "/cmd/lumen-gdk")
+}()
+
+// LumenGDK reports whether this is lumen-gdk.exe (Lumen change).
+func LumenGDK() bool { return lumenGDK }
 
 const (
 	// AppDirName is the product directory below each known folder.
@@ -148,6 +162,9 @@ func ConfigDir() string {
 	if d := LegacyMode(); d != "" {
 		return d
 	}
+	if lumenGDK { // Lumen change: config.json lives in lumen-gdk's own folder too
+		return LocalDir()
+	}
 	return filepath.Join(AppData(), AppDirName)
 }
 
@@ -156,6 +173,9 @@ func ConfigPath() string { return filepath.Join(ConfigDir(), ConfigFileName) }
 // LocalDir holds what belongs to this machine: %LOCALAPPDATA%\LeviLauncher.
 // It is also the default data root.
 func LocalDir() string {
+	if lumenGDK { // Lumen change: %LOCALAPPDATA%\Lumen\gdk, and with it the logs, accounts and default data root
+		return filepath.Join(LocalAppData(), "Lumen", "gdk")
+	}
 	return filepath.Join(LocalAppData(), AppDirName)
 }
 

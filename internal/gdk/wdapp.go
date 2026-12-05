@@ -571,7 +571,18 @@ func UnregisterIfExists(isPreview bool) string {
 			cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", "Remove-AppxPackage -Package '"+strings.ReplaceAll(pf, "'", "''")+"' -PreserveApplicationData")
 			log.Printf("gdk.UnregisterIfExists: removing package=%s fullName=%s", pkg, pf)
 			if er := runHiddenCommand("gdk.UnregisterIfExists: Remove-AppxPackage", cmd); er != nil {
-				return "ERR_UNREGISTER_FAILED"
+				// Lumen change: Windows refuses -PreserveApplicationData for a copy the Store installed
+				// (0x80073CFA). A GDK game keeps its worlds in %APPDATA%\Minecraft Bedrock, outside the
+				// package, so the Store copy is removed plainly, unless old worlds still sit in the package's
+				// own data folder, which a plain removal would delete.
+				if legacyWorldsInPackageData() {
+					return "ERR_UNREGISTER_FAILED"
+				}
+				cmd = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", "Remove-AppxPackage -Package '"+strings.ReplaceAll(pf, "'", "''")+"'")
+				log.Printf("gdk.UnregisterIfExists: retrying without -PreserveApplicationData")
+				if er := runHiddenCommand("gdk.UnregisterIfExists: Remove-AppxPackage (plain)", cmd); er != nil {
+					return "ERR_UNREGISTER_FAILED"
+				}
 			}
 		}
 	} else if err != nil {
@@ -580,6 +591,21 @@ func UnregisterIfExists(isPreview bool) string {
 		log.Printf("gdk.UnregisterIfExists: package=%s not found", pkg)
 	}
 	return ""
+}
+
+// legacyWorldsInPackageData reports worlds left in the release package's own
+// data folder (where the old UWP game kept them). Unreadable counts as "yes".
+func legacyWorldsInPackageData() bool {
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		return true
+	}
+	dir := filepath.Join(local, "Packages", "Microsoft.MinecraftUWP_8wekyb3d8bbwe", "LocalState", "games", "com.mojang", "minecraftWorlds")
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return false
+	}
+	return err != nil || len(entries) > 0
 }
 
 func UnregisterVersionFolder(folder string) string {

@@ -1,0 +1,110 @@
+# Modifications (lumen-gdk)
+
+This tree is a modified copy of LeviLauncher by LiteLDev
+(https://github.com/LiteLDev/LeviLauncher), based on upstream commit
+`507e68d` ("chore: prepare CHANGELOG for v1.2.0-beta.4"). It is distributed
+under the same licence, GPL-3.0-only (see `COPYING`; third-party parts are
+listed in `THIRD_PARTY_NOTICES`).
+
+What is built from it: `lumen-gdk.exe` (entry point `cmd/lumen-gdk`), the
+command line the Lumen Launcher for Windows runs as a hidden helper to list,
+download, install and register Minecraft for Windows versions with the
+signed-in owner's own licence. The LeviLauncher window app (`main.go`,
+`frontend/`) is not part of that build and is unchanged.
+
+Every change against `507e68d` is listed below (`git diff 507e68d` plus the
+new files). Dates are the day of the last edit. In the code, changed places
+carry a "Lumen change" comment.
+
+## New files
+
+- 2026-12-05 `cmd/lumen-gdk/main.go`: entry point. Runs `internal/cli`
+  (`cli.Run`) without the window; with `LUMEN_GDK_LAUNCHER=1` it first calls
+  `cli.LauncherMode()`. It refuses to start when `apppath.LumenGDK()` is
+  false (a build without Go build information), so it can never fall back
+  to LeviLauncher's folders.
+- 2026-12-05 `internal/apppath/apppath_lumen_windows_test.go`: checks that in
+  lumen-gdk every path getter lies in `%LOCALAPPDATA%\Lumen\gdk` and that
+  `EnsureDirs` creates nothing else.
+- 2026-12-04 `internal/cli/lumen.go`: `LauncherMode()`. Progress becomes one
+  JSON line per update on stderr (`{"progress":{"phase","done","total"}}`),
+  also with `--json`; when stdin is a pipe, its end stops the running command
+  like Ctrl-C (the launcher's Cancel closes it, and so does the launcher
+  going away).
+- 2026-12-05 `MODIFICATIONS.md`: this file.
+
+## Changed files
+
+- 2026-12-04 `internal/cli/progress.go`: new progress mode `progressMachine`
+  used in launcher mode; `Phase`, `Bytes`, `Count` and `Percent` write the
+  JSON line (at most every 250 ms within a phase).
+- 2026-12-05 `internal/cli/run.go`: in launcher mode the error's `detail` is
+  printed too (it was only printed with `-v`), so the launcher can log why a
+  step failed. The sign-in errors (`internal/xbox`, `internal/nativeinstall`)
+  carry HTTP status codes, request URLs and WAM status codes, not tokens.
+- 2026-12-04 `internal/nativeinstall/install.go`: the built-in "Development"
+  content key (`developmentContentKey`, key id `33ec8436-...`) and the code
+  path that used it are removed. Every package is decrypted only with the
+  licence of the signed-in Microsoft account that owns the game. The package
+  comment says so.
+- 2026-12-04 `internal/leviloader/leviloader.go`: the lumen-gdk build embeds
+  no LeviLauncher.dll mod loader (an empty placeholder file is embedded
+  instead). With an empty loader nothing is deployed, and patching a game to
+  import the loader is refused with an error instead of producing a game that
+  cannot start.
+- 2026-12-05 `internal/gdk/wdapp.go`: when Windows refuses
+  `Remove-AppxPackage -PreserveApplicationData` for the copy the Microsoft
+  Store installed (0x80073CFA), the Store copy is removed without that flag,
+  but only when no worlds are left in the old package data folder
+  (`%LOCALAPPDATA%\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang\minecraftWorlds`);
+  otherwise the original error stays. New helper `legacyWorldsInPackageData`.
+- 2026-12-05 `internal/vcruntime/vcruntime_windows.go`: started by the Lumen
+  launcher (`LUMEN_GDK_LAUNCHER=1`), the Visual C++ runtime installer runs
+  with `/install /quiet /norestart` (Windows still asks for administrator
+  approval); the wait for the install is 180 s instead of 30 s.
+- 2026-12-05 `internal/xbox/wam_windows.go`: the Microsoft account token
+  request runs on a fresh locked OS thread with a multithreaded COM
+  apartment; a thread that already has a single-threaded apartment
+  (`RPC_E_CHANGED_MODE`, seen on Windows 11 when the launcher starts the
+  helper) is given up and another one is tried (up to 8 times). The request
+  itself moved unchanged into `requestWAMTokenHere`.
+
+- 2026-12-05 `internal/apppath/apppath.go`: own data folder. `LumenGDK()`
+  is true in the binary built from `cmd/lumen-gdk` (read from the binary's
+  Go build information, `debug.ReadBuildInfo().Path`, so it holds before any
+  package variable is set and does not depend on an environment variable).
+  Then `LocalDir()` is `%LOCALAPPDATA%\Lumen\gdk` and `ConfigDir()` is the
+  same folder, so config.json, Logs, Accounts (the saved Microsoft account),
+  WebView2, the storage-migration files and the default data root
+  (Instances, Backups, Cache\Installers, ...) are all there instead of
+  `%APPDATA%\LeviLauncher` and `%LOCALAPPDATA%\LeviLauncher`. The shared game
+  data (`%APPDATA%\Minecraft Bedrock`, `AppData()`) does not move. A normal
+  LeviLauncher build is unchanged.
+- 2026-12-05 `internal/storage/migrate.go`: in lumen-gdk `legacyCandidates`
+  finds nothing, so lumen-gdk never migrates, moves or runs on LeviLauncher's
+  folders (`%APPDATA%\<name>.exe`, `%LOCALAPPDATA%\LeviLauncher`) and never
+  reads or copies LeviLauncher's saved account.
+- 2026-12-05 `internal/cli/console_windows.go`: in lumen-gdk `GUIRunning`
+  is false: LeviLauncher's window (mutex `Global\LeviLauncher_SingleInstance`)
+  does not use lumen-gdk's folder.
+- 2026-12-05 `internal/cli/platform_windows.go`: `ProgramName` (help, hints
+  such as "run '... account login'") and `overviewShellNote` are variables;
+  in lumen-gdk they name `lumen-gdk.exe` instead of `LeviLauncher.exe`.
+- 2026-12-05 `internal/cli/account_windows.go`: in lumen-gdk the sign-in
+  window is titled "Lumen sign-in" instead of "LeviLauncher sign-in".
+- 2026-12-05 `internal/mcservice/shortcut_path.go`: in lumen-gdk an instance's
+  desktop shortcut is "Minecraft (Lumen) - <name>.lnk", so removing or
+  renaming a lumen-gdk instance never deletes LeviLauncher's shortcut of a
+  same-named instance.
+
+## Build input that is not source
+
+- `internal/leviloader/LeviLauncher.dll` is an empty file (git-ignored, as
+  upstream ignores the real one). It stands in for the mod loader DLL that
+  upstream embeds; see the `leviloader.go` change above.
+
+## Licence headers
+
+Upstream files carry no per-file header except some, such as
+`internal/nativeinstall/install.go` (`SPDX-License-Identifier: GPL-3.0-only`);
+that header is kept. The new files carry the same SPDX header.

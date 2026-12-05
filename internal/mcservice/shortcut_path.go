@@ -3,6 +3,8 @@ package mcservice
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/liteldev/LeviLauncher/internal/apppath"
 )
 
 // ShortcutFileName is the file name CreateDesktopShortcut gives the desktop
@@ -21,6 +23,9 @@ func ShortcutFileName(name string) string {
 	safe = strings.TrimRight(strings.TrimSpace(safe), ". ")
 	if safe == "" {
 		safe = "Minecraft"
+	}
+	if apppath.LumenGDK() { // Lumen change: never the same file as a LeviLauncher instance of the same name
+		return "Minecraft (Lumen) - " + safe + ".lnk"
 	}
 	return "Minecraft - " + safe + ".lnk"
 }

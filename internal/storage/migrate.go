@@ -217,6 +217,9 @@ type candidate struct {
 // other "<name>.exe" directory in both folders (a launcher run under another
 // exe name), and %LOCALAPPDATA%\LeviLauncher of launchers up to 0.0.9.
 func legacyCandidates() []candidate {
+	if apppath.LumenGDK() { // Lumen change: lumen-gdk never takes over (moves or reads) LeviLauncher's folders
+		return nil
+	}
 	exeName := strings.ToLower(filepath.Base(apppath.LegacyDir()))
 	roots := []string{apppath.AppData(), apppath.LocalAppData()}
 	var out []candidate

@@ -309,7 +309,7 @@ func printError(w io.Writer, mu *sync.Mutex, g Globals, e *Error) int {
 		if e.Hint != "" {
 			body["hint"] = e.Hint
 		}
-		if g.Verbose && e.Detail != "" {
+		if (g.Verbose || machineProgress) && e.Detail != "" { // Lumen change: the launcher logs the reason
 			body["detail"] = e.Detail
 		}
 		b, _ := json.Marshal(map[string]any{"error": body})
@@ -320,7 +320,7 @@ func printError(w io.Writer, mu *sync.Mutex, g Globals, e *Error) int {
 	if e.Hint != "" {
 		fmt.Fprintf(w, "hint: %s\n", e.Hint)
 	}
-	if g.Verbose && e.Detail != "" {
+	if (g.Verbose || machineProgress) && e.Detail != "" { // Lumen change: the launcher logs the reason
 		fmt.Fprintf(w, "detail: %s\n", e.Detail)
 	}
 	if e.Code != "" {

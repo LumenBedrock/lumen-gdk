@@ -90,6 +90,9 @@ func ensureForVersion(ctx context.Context, versionDir string, loader []byte) err
 	if dir == "" {
 		return fmt.Errorf("version directory is empty")
 	}
+	if len(loader) == 0 {
+		return nil // Lumen's lumen-gdk build embeds no loader (empty placeholder): nothing to deploy
+	}
 	dest := filepath.Join(dir, LoaderDLLName)
 	needWrite := true
 	if fi, err := os.Stat(dest); err == nil && fi.Size() > 0 {
@@ -135,6 +138,10 @@ func PatchAndActivate(ctx context.Context, versionDir string) (bool, error) {
 }
 
 func patchAndActivate(ctx context.Context, versionDir string, loader []byte) (bool, error) {
+	if len(loader) == 0 {
+		// Importing a DLL that is not there would stop the game from starting.
+		return false, fmt.Errorf("this build carries no %s; start the game as a registered package", LoaderDLLName)
+	}
 	meta, _ := versions.ReadMeta(versionDir)
 	isUWP := versions.DetectPackageType(versionDir, meta) == versions.PackageTypeUWP
 	exe := filepath.Join(versionDir, minecraftExeName)

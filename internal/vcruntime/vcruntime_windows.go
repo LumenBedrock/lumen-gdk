@@ -273,7 +273,15 @@ func runVCInstallerVisible(installerPath string) error {
 	if err != nil {
 		return err
 	}
-	return win.ShellExecute(0, verb, file, nil, nil, win.SW_SHOWNORMAL)
+	// Lumen change: started by the Lumen launcher, the installer runs without its own window (Windows still asks
+	// for an administrator), so the player has nothing to click through.
+	var args *uint16
+	if os.Getenv("LUMEN_GDK_LAUNCHER") == "1" {
+		if args, err = win.UTF16PtrFromString("/install /quiet /norestart"); err != nil {
+			return err
+		}
+	}
+	return win.ShellExecute(0, verb, file, args, nil, win.SW_SHOWNORMAL)
 }
 
 func EnsureStartupInteractive(ctx context.Context) bool {
@@ -499,7 +507,7 @@ func EnsureInteractive(ctx context.Context) {
 	}
 
 	installed := false
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 180; i++ { // Lumen change: 30 s was too short for the quiet install on a slow PC
 		if IsInstalled() {
 			installed = true
 			break

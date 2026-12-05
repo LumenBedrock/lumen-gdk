@@ -55,12 +55,42 @@ func requestWAMToken(ctx context.Context, scope, expectedAccount string, hwnd ui
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	if err := initializeWAM(roInitMultithreaded); err != nil {
-		return "", "", err
+	// Lumen change: the request needs a multithreaded apartment, but the thread a goroutine lands on may already
+	// have a single-threaded one (RPC_E_CHANGED_MODE, seen on Windows 11 when the launcher starts the helper;
+	// waiting for WinRT results there would hang). Such a thread is given up (a goroutine that ends while locked
+	// takes its thread with it) and another one is tried.
+	type result struct {
+		token, account string
+		err            error
+		retry          bool
 	}
-	defer uninitializeWAM()
+	for attempt := 0; attempt < 8; attempt++ {
+		done := make(chan result, 1)
+		go func() {
+			runtime.LockOSThread()
+			if err := initializeWAM(roInitMultithreaded); err != nil {
+				if oe, ok := err.(*ole.OleError); ok && uint32(oe.Code()) == 0x80010106 {
+					done <- result{retry: true}
+					return
+				}
+				runtime.UnlockOSThread()
+				done <- result{err: err}
+				return
+			}
+			token, account, err := requestWAMTokenHere(ctx, scope, expectedAccount, hwnd, dispatch)
+			uninitializeWAM()
+			runtime.UnlockOSThread()
+			done <- result{token: token, account: account, err: err}
+		}()
+		if r := <-done; !r.retry {
+			return r.token, r.account, r.err
+		}
+	}
+	return "", "", ErrAuthenticationFailed
+}
+
+// requestWAMTokenHere runs on a locked thread inside a multithreaded apartment.
+func requestWAMTokenHere(ctx context.Context, scope, expectedAccount string, hwnd uintptr, dispatch func(func())) (string, string, error) {
 	manager, err := ole.RoGetActivationFactory("Windows.Security.Authentication.Web.Core.WebAuthenticationCoreManager", ole.NewGUID(core.GUIDiWebAuthenticationCoreManagerStatics))
 	if err != nil {
 		return "", "", err

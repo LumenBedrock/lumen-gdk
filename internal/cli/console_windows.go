@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 
+	"github.com/liteldev/LeviLauncher/internal/apppath"
 	"golang.org/x/sys/windows"
 )
 
@@ -102,6 +103,9 @@ func consoleWidth() int {
 // single-instance mutex. Commands that must not run next to the window
 // (self-update) check it.
 func GUIRunning() bool {
+	if apppath.LumenGDK() { // Lumen change: LeviLauncher's window (its mutex) does not use lumen-gdk's folder
+		return false
+	}
 	name, _ := windows.UTF16PtrFromString(`Global\LeviLauncher_SingleInstance`)
 	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
 	if err != nil {

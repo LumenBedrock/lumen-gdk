@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Package nativeinstall installs complete segmented MSIXVC packages using
-// the shared development key or a Windows Microsoft account and an application-owned device
+// a Windows Microsoft account and an application-owned device
 // and online Store licenses for retail packages.
+// Lumen (lumen-gdk) change: the built-in "Development" content key is removed;
+// every package is decrypted only with the signed-in owner's own licence.
 // It never reads system or other applications' private credential stores.
 package nativeinstall
 
@@ -120,42 +122,24 @@ func Install(ctx context.Context, sourcePath, outputPath string, options Options
 	defer f.Close()
 	active.source = f
 	active.report.ContentID, active.report.KeyID = readIdentifiers(f)
-	if key := developmentContentKey(active.report.KeyID); key != nil {
-		contentKey = key
-		active.report.LicenseType = "Development"
-		emit(map[string]any{"license_type": active.report.LicenseType})
-	} else {
-		if active.options.CacheDir == "" {
-			active.options.CacheDir = apppath.AccountsDir()
-		}
-		secureCache(active.options.CacheDir)
-		lock := lockDeviceCache(active.options.CacheDir)
-		defer closeCacheLock(lock)
-		if err := RestoreSharedAccount(ctx, active.options.CacheDir); err != nil {
-			panic(err)
-		}
-		beginLicenseAccount(ctx, "")
-		if !restoreContentKey() {
-			acquireUserTicket(ctx, xbox.GetStoreTicket)
-			ticket := deviceTicket()
-			license(ticket, active.report.ContentID)
-		}
+	if active.options.CacheDir == "" {
+		active.options.CacheDir = apppath.AccountsDir()
+	}
+	secureCache(active.options.CacheDir)
+	lock := lockDeviceCache(active.options.CacheDir)
+	defer closeCacheLock(lock)
+	if err := RestoreSharedAccount(ctx, active.options.CacheDir); err != nil {
+		panic(err)
+	}
+	beginLicenseAccount(ctx, "")
+	if !restoreContentKey() {
+		acquireUserTicket(ctx, xbox.GetStoreTicket)
+		ticket := deviceTicket()
+		license(ticket, active.report.ContentID)
 	}
 	checkCanceled()
 	fullExtract(in, contentKey, active.report.KeyID)
 	return active.report, nil
-}
-
-func developmentContentKey(keyID string) []byte {
-	if !strings.EqualFold(keyID, "33ec8436-5a0e-4f0d-b1ce-3f29c3955039") {
-		return nil
-	}
-	return []byte{
-		0x21, 0x75, 0x87, 0xb8, 0xe3, 0x19, 0x45, 0x9c,
-		0xba, 0x2e, 0xf2, 0x6f, 0x8d, 0xe6, 0x8e, 0xa8,
-		0x9a, 0xb6, 0xdc, 0x0f, 0xbc, 0x11, 0x42, 0xd0,
-		0x9f, 0x44, 0x98, 0xb0, 0xbe, 0xe2, 0x24, 0x96,
-	}
 }
 
 func checkCanceled() {

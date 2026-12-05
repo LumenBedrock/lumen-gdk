@@ -20,7 +20,11 @@ func SignIn(ctx context.Context) error {
 	if !winhost.InteractiveDesktop() {
 		return Backend("ERR_NO_INTERACTIVE_DESKTOP")
 	}
-	host, err := winhost.New(winhost.Options{Title: "LeviLauncher sign-in"})
+	title := "LeviLauncher sign-in"
+	if apppath.LumenGDK() { // Lumen change: the player signs in for Lumen
+		title = "Lumen sign-in"
+	}
+	host, err := winhost.New(winhost.Options{Title: title})
 	if err != nil {
 		return Errorf(ExitFailure, "ERR_AUTH_FAILED", "cannot open the sign-in window: %v", err)
 	}
