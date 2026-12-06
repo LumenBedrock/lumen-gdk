@@ -65,10 +65,11 @@ const (
 
 	// InstanceStateDirName holds the launcher's state inside an instance, as
 	// .lip holds the package workspace state.
-	InstanceStateDirName  = ".levilauncher"
-	InstanceMetaFileName  = "instance.json"
-	InstanceIconFileName  = "icon.ico"
-	InstanceAuthKeyMarker = "xbox-auth-key-v1"
+	InstanceStateDirName       = ".lumenlauncher" // lumen-gdk: was ".levilauncher" (renamed on first use, InstanceStateDir)
+	LegacyInstanceStateDirName = ".levilauncher"
+	InstanceMetaFileName       = "instance.json"
+	InstanceIconFileName       = "icon.ico"
+	InstanceAuthKeyMarker      = "xbox-auth-key-v1"
 )
 
 // Names of the legacy layout, read by the migration and by
@@ -300,7 +301,15 @@ func GamertagsPath() string {
 
 // InstanceStateDir is <instance>\.levilauncher.
 func InstanceStateDir(instanceDir string) string {
-	return filepath.Join(instanceDir, InstanceStateDirName)
+	dir := filepath.Join(instanceDir, InstanceStateDirName)
+	// lumen-gdk: instances made before the rename keep their state, moved once to the new name
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		old := filepath.Join(instanceDir, LegacyInstanceStateDirName)
+		if st, err := os.Stat(old); err == nil && st.IsDir() {
+			_ = os.Rename(old, dir)
+		}
+	}
+	return dir
 }
 
 // EnsureDirs creates the fixed directories of the layout.

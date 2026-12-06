@@ -344,6 +344,9 @@ func upgradeMoves(oldDir, newDir string) ([][2]string, error) {
 	for _, e := range entries {
 		n := e.Name()
 		from, to := filepath.Join(oldDir, n), filepath.Join(newDir, n)
+		if strings.EqualFold(n, apppath.LegacyInstanceStateDirName) { // lumen-gdk: old state folder goes under the new name
+			n, to = apppath.InstanceStateDirName, filepath.Join(newDir, apppath.InstanceStateDirName)
+		}
 		switch {
 		case strings.EqualFold(n, apppath.LegacyInstanceAuthKeyMarker):
 			continue

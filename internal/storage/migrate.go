@@ -384,7 +384,7 @@ func looksLikeLauncherDir(dir string) bool {
 	for _, e := range ents {
 		inst := filepath.Join(dir, apppath.LegacyVersionsDirName, e.Name())
 		if isFile(filepath.Join(inst, apppath.LegacyInstanceMetaFileName)) ||
-			isFile(filepath.Join(inst, apppath.InstanceStateDirName, apppath.InstanceMetaFileName)) {
+			isFile(filepath.Join(inst, apppath.LegacyInstanceStateDirName /* lumen-gdk: LeviLauncher's name */, apppath.InstanceMetaFileName)) {
 			return true
 		}
 	}

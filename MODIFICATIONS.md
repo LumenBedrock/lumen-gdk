@@ -96,6 +96,11 @@ carry a "Lumen change" comment.
   desktop shortcut is "Minecraft (Lumen) - <name>.lnk", so removing or
   renaming a lumen-gdk instance never deletes LeviLauncher's shortcut of a
   same-named instance.
+- 2026-12-07 `internal/apppath/apppath.go`, `internal/mcservice/upgrade.go`,
+  `internal/storage/migrate.go`: the per-instance state folder is named `.lumenlauncher`
+  instead of `.levilauncher`; an existing `.levilauncher` folder is renamed on first
+  use and carried over by in-place upgrades. The check for LeviLauncher's own legacy
+  layout still looks for `.levilauncher`.
 
 ## Build input that is not source
 
