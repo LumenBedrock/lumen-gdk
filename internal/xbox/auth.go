@@ -302,6 +302,18 @@ func SignIn(ctx context.Context, hwnd uintptr, persist func(string) error, dispa
 	if hwnd == 0 || persist == nil || dispatch == nil {
 		return ErrAuthenticationFailed
 	}
+	return signInWAM(ctx, hwnd, persist, dispatch)
+}
+
+// SignInDefault asks WAM for its default account without creating a sign-in window.
+func SignInDefault(ctx context.Context, persist func(string) error) error {
+	if persist == nil {
+		return ErrAuthenticationFailed
+	}
+	return signInWAM(ctx, 0, persist, nil)
+}
+
+func signInWAM(ctx context.Context, hwnd uintptr, persist func(string) error, dispatch func(func())) error {
 	return signInSession(ctx, func() (*session, error) {
 		ticket, id, err := requestWAMToken(ctx, xblScope, "", hwnd, dispatch)
 		if err != nil {

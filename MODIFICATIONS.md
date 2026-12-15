@@ -35,6 +35,7 @@ carry a "Lumen change" comment.
 
 ## Changed files
 
+- 2026-12-12 Windows `account status --use-windows-account` tries WAM's silent default-account sign-in only when no account selection is saved. It reuses the normal Xbox identity and licence checks, and never replaces an account selected in another launcher process.
 - 2026-12-04 `internal/cli/progress.go`: new progress mode `progressMachine`
   used in launcher mode; `Phase`, `Bytes`, `Count` and `Percent` write the
   JSON line (at most every 250 ms within a phase).

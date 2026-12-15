@@ -50,6 +50,13 @@ func SignInSharedAccount(ctx context.Context, dir string, hwnd uintptr, dispatch
 	}, dispatch)
 }
 
+// SignInDefaultSharedAccount uses Windows' silent account selection for a new session.
+func SignInDefaultSharedAccount(ctx context.Context, dir string) error {
+	return xbox.SignInDefault(ctx, func(id string) error {
+		return saveSharedAccount(dir, id, "", "", true)
+	})
+}
+
 // ForgetSharedAccount signs the launcher out: it deletes the saved account
 // selection together with the content keys cached for it, and drops the
 // in-memory Xbox session so nothing falls back to the old account. Signing
@@ -98,7 +105,11 @@ func browserRefreshSaver(dir string) xbox.BrowserRefreshSaver {
 	}
 }
 
-func saveSharedAccountSelection(dir, id, previousRefresh, refresh string) (err error) {
+func saveSharedAccountSelection(dir, id, previousRefresh, refresh string) error {
+	return saveSharedAccount(dir, id, previousRefresh, refresh, false)
+}
+
+func saveSharedAccount(dir, id, previousRefresh, refresh string, onlyIfMissing bool) (err error) {
 	selectionMu.Lock()
 	defer selectionMu.Unlock()
 	defer recoverFailure(&err)
@@ -112,6 +123,9 @@ func saveSharedAccountSelection(dir, id, previousRefresh, refresh string) (err e
 	var saved wamAccountSelection
 	loadErr := loadProtected(path, &saved)
 	defer func() { clearCachedKeys(saved.Keys) }()
+	if onlyIfMissing && !os.IsNotExist(loadErr) {
+		return xbox.ErrAccountChanged
+	}
 	if previousRefresh != "" && (loadErr != nil || saved.AccountID != id || saved.BrowserRefresh != previousRefresh) {
 		return xbox.ErrAccountChanged
 	}

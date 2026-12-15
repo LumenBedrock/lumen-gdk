@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,6 +78,34 @@ func TestAccountStatusSignedOut(t *testing.T) {
 	}
 	if !strings.Contains(out, `"licenses": null`) {
 		t.Fatalf("licenses must be null when signed out: %q", out)
+	}
+}
+
+func TestAccountStatusUsesWindowsAccountSilently(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows account broker")
+	}
+	h := newHarness(t)
+	f := installFakeAccount(t)
+	attempts := 0
+	acct.signIn = func(context.Context) error { t.Fatal("opened interactive sign-in"); return nil }
+	acct.signInDefault = func(context.Context) error {
+		attempts++
+		if attempts == 1 {
+			return xbox.ErrInteractionRequired
+		}
+		f.saved = true
+		return nil
+	}
+	code, out, _ := h.run("account", "status", "--use-windows-account", "--json")
+	if code != 0 || !strings.Contains(out, `"signedIn": false`) || f.saved {
+		t.Fatalf("consent required: %d %q", code, out)
+	}
+	for i := 0; i < 2; i++ {
+		code, out, _ = h.run("account", "status", "--use-windows-account", "--json")
+		if code != 0 || !strings.Contains(out, `"signedIn": true`) || !f.saved || attempts != 2 {
+			t.Fatalf("silent sign-in or saved selection: %d %q, attempts = %d", code, out, attempts)
+		}
 	}
 }
 

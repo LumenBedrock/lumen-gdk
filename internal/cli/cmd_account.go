@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -37,16 +38,17 @@ const accountSavedFile = "wam-account.dpapi"
 
 // acct is the account backend; tests replace its functions.
 var acct = struct {
-	restore  func(ctx context.Context) error
-	hasSaved func() bool
-	state    func() uint32
-	reset    func()
-	userID   func() (string, error)
-	gamertag func() (string, error)
-	licenses func(ctx context.Context, xuid string, refresh bool) nativeinstall.GameLicenses
-	elevated func() bool
-	signIn   func(ctx context.Context) error
-	signOut  func() error
+	restore       func(ctx context.Context) error
+	hasSaved      func() bool
+	state         func() uint32
+	reset         func()
+	userID        func() (string, error)
+	gamertag      func() (string, error)
+	licenses      func(ctx context.Context, xuid string, refresh bool) nativeinstall.GameLicenses
+	elevated      func() bool
+	signIn        func(ctx context.Context) error
+	signInDefault func(ctx context.Context) error
+	signOut       func() error
 }{
 	restore: RestoreAccount,
 	hasSaved: func() bool {
@@ -71,10 +73,17 @@ var acct = struct {
 	},
 	elevated: processinfo.IsElevated,
 	signIn:   SignIn,
-	signOut:  SignOut,
+	signInDefault: func(ctx context.Context) error {
+		return nativeinstall.SignInDefaultSharedAccount(ctx, apppath.AccountsDir())
+	},
+	signOut: SignOut,
 }
 
 func init() {
+	statusFlags := []*Flag{BoolFlag("refresh", "", "sign in again silently and re-check licences online")}
+	if runtime.GOOS == "windows" {
+		statusFlags = append(statusFlags, BoolFlag("use-windows-account", "", "try the default Windows account silently if no account is saved"))
+	}
 	Register(&Command{
 		Path:    "account status",
 		Summary: "show the signed-in Microsoft account and which editions it owns",
@@ -82,7 +91,7 @@ func init() {
 Editions are owned, trial, not owned, or unknown when the licence check failed.
 Signed out is not an error: scripts read signedIn from --json.`,
 		Examples: []string{"account status", "account status --refresh", "account status --json"},
-		Flags:    []*Flag{BoolFlag("refresh", "", "sign in again silently and re-check licences online")},
+		Flags:    statusFlags,
 		Run:      runAccountStatus,
 	})
 	login := &Command{
@@ -246,7 +255,19 @@ func renderAccount(c *Ctx, st accountStatus, signedInVerb string) error {
 
 func runAccountStatus(c *Ctx) error {
 	refresh := c.Bool("refresh")
-	st, err := accountIdentity(c.Context(), refresh)
+	ctx := c.Context()
+	st, err := accountIdentity(ctx, refresh)
+	if err == nil && c.Bool("use-windows-account") && !st.SignedIn && !acct.hasSaved() {
+		err = acct.signInDefault(ctx)
+		switch {
+		case err == nil, errors.Is(err, xbox.ErrAccountChanged):
+			st, err = accountIdentity(ctx, false)
+		case errors.Is(err, xbox.ErrInteractionRequired):
+			err = nil
+		default:
+			err = Backend(nativeinstall.AuthErrorCode(err)).WithDetail(err.Error())
+		}
+	}
 	if err != nil {
 		return err
 	}

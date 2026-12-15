@@ -4,11 +4,27 @@ package nativeinstall
 
 import (
 	"context"
-	"github.com/liteldev/LeviLauncher/internal/xbox"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/liteldev/LeviLauncher/internal/xbox"
 )
+
+func TestDefaultAccountDoesNotReplaceSavedSelection(t *testing.T) {
+	dir := t.TempDir()
+	if err := saveSharedAccount(dir, "first-account", "", "", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveSharedAccount(dir, "other-account", "", "", true); !errors.Is(err, xbox.ErrAccountChanged) {
+		t.Fatalf("default account was allowed to replace a saved selection: %v", err)
+	}
+	var saved wamAccountSelection
+	if err := loadProtected(filepath.Join(dir, "wam-account.dpapi"), &saved); err != nil || saved.AccountID != "first-account" {
+		t.Fatalf("first account was not preserved: %v", err)
+	}
+}
 
 func TestSharedAccountRestoresCurrentPreference(t *testing.T) {
 	defer xbox.ConfigureAccountSelection("", nil)
