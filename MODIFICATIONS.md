@@ -102,6 +102,18 @@ carry a "Lumen change" comment.
   instead of `.levilauncher`; an existing `.levilauncher` folder is renamed on first
   use and carried over by in-place upgrades. The check for LeviLauncher's own legacy
   layout still looks for `.levilauncher`.
+- 2026-12-15 `internal/xbox/wam_windows.go`: the Microsoft account provider's
+  0x80070525 ("The specified account does not exist", seen when Windows is
+  signed in with a local or work account) makes a window-scoped sign-in retry
+  with the forced prompt, which lets the user sign in or add an account,
+  instead of failing at once; a silent request (`account status
+  --use-windows-account`) treats it as "sign-in needed", so the status says
+  signed out instead of failing. Tests in `wam_windows_test.go`.
+- 2026-12-15 `internal/cli/account_windows.go`: in lumen-gdk
+  `LUMEN_GDK_SIGNIN=browser` uses the browser device-code sign-in of the other
+  platforms (the page opens in the default browser, the code is a notice
+  line); the launcher sets it only as a fallback after the account picker
+  failed. The normal sign-in is unchanged.
 
 ## Build input that is not source
 

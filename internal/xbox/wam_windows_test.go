@@ -83,6 +83,26 @@ func TestWAMStatusErrors(t *testing.T) {
 	}
 }
 
+func TestWAMProviderErrorKeepsSentinel(t *testing.T) {
+	if err := wamProviderError(ErrAuthenticationFailed, wamAccountMissingCode, "m"); !errors.Is(err, ErrAuthenticationFailed) || !errors.Is(err, errWAMAccountMissing) {
+		t.Fatalf("lost a sentinel: %v", err)
+	}
+}
+
+func TestWAMSilentAccountMissing(t *testing.T) {
+	missing := wamProviderError(ErrAuthenticationFailed, wamAccountMissingCode, "m")
+	if err := wamSilentAccountMissing(0, missing); !errors.Is(err, ErrInteractionRequired) {
+		t.Fatalf("silent: %v", err)
+	}
+	if err := wamSilentAccountMissing(1, missing); errors.Is(err, ErrInteractionRequired) {
+		t.Fatalf("windowed request must stay a failure: %v", err)
+	}
+	other := wamProviderError(ErrAuthenticationFailed, 0x80070057, "m")
+	if err := wamSilentAccountMissing(0, other); errors.Is(err, ErrInteractionRequired) {
+		t.Fatalf("other code: %v", err)
+	}
+}
+
 func TestWAMPromptRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -94,6 +114,9 @@ func TestWAMPromptRetry(t *testing.T) {
 		{"silent request stays silent", 0, errSignInUIRequired, false},
 		{"dismissed sign-in UI is final", 1, context.Canceled, false},
 		{"provider failure is final", 1, ErrAuthenticationFailed, false},
+		{"account not on this PC asks the user", 1, wamProviderError(ErrAuthenticationFailed, wamAccountMissingCode, "The specified account does not exist."), true},
+		{"account not on this PC, silent request stays silent", 0, wamProviderError(ErrAuthenticationFailed, wamAccountMissingCode, "x"), false},
+		{"other provider code is final", 1, wamProviderError(ErrAuthenticationFailed, 0x80070057, "x"), false},
 		{"successful request", 1, nil, false},
 	} {
 		if got := wamShouldForceSignInUI(tc.hwnd, tc.err); got != tc.want {

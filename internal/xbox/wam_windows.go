@@ -22,6 +22,15 @@ import (
 // request is retried once with that prompt.
 var errSignInUIRequired = errors.New("WAM sign-in UI required")
 
+// errWAMAccountMissing marks the Microsoft account provider's 0x80070525 ("The
+// specified account does not exist"): the default prompt looked for a Windows
+// account that is not on this PC (local or work Windows login, account removed).
+// Lumen change: a window-scoped request is then repeated with the forced
+// prompt, which lets the user sign in or add an account.
+var errWAMAccountMissing = errors.New("WAM account does not exist on this PC")
+
+const wamAccountMissingCode = 0x80070525
+
 // ABI slot numbers include IUnknown (3) and IInspectable (3) methods.
 const (
 	wamSilent            = 6
@@ -148,6 +157,7 @@ func requestWAMTokenHere(ctx context.Context, scope, expectedAccount string, hwn
 	if errors.Is(err, errSignInUIRequired) {
 		err = ErrInteractionRequired
 	}
+	err = wamSilentAccountMissing(hwnd, err)
 	if err != nil {
 		return "", "", err
 	}
@@ -166,7 +176,7 @@ func requestWAMTokenHere(ctx context.Context, scope, expectedAccount string, hwn
 // open a dialog, dismissing the UI is final, and a provider failure is not worth
 // repeating.
 func wamShouldForceSignInUI(hwnd uintptr, err error) bool {
-	return hwnd != 0 && errors.Is(err, errSignInUIRequired)
+	return hwnd != 0 && (errors.Is(err, errSignInUIRequired) || errors.Is(err, errWAMAccountMissing))
 }
 
 func requestWAMTokenWithPrompt(ctx context.Context, manager, factory *ole.IInspectable, provider, account *ole.IUnknown, scope string, hwnd uintptr, prompt core.WebTokenRequestPromptType) (string, string, error) {
@@ -340,6 +350,24 @@ func wamProviderFailure(result *core.WebTokenRequestResult, statusErr error) err
 	message, err := providerError.GetErrorMessage()
 	if err != nil {
 		return statusErr
+	}
+	return wamProviderError(statusErr, uint32(code), message)
+}
+
+// wamSilentAccountMissing: a silent request (no window) for a Windows account
+// that is not on this PC (0x80070525, e.g. a local Windows login) only means
+// the user has to sign in. Lumen change: "account status --use-windows-account"
+// then reports "signed out" instead of failing.
+func wamSilentAccountMissing(hwnd uintptr, err error) error {
+	if hwnd == 0 && errors.Is(err, errWAMAccountMissing) {
+		return fmt.Errorf("%w: %w", ErrInteractionRequired, err)
+	}
+	return err
+}
+
+func wamProviderError(statusErr error, code uint32, message string) error {
+	if code == wamAccountMissingCode {
+		return fmt.Errorf("%w: %w: WAM provider 0x%08x %s", statusErr, errWAMAccountMissing, code, message)
 	}
 	return fmt.Errorf("%w: WAM provider 0x%08x %s", statusErr, code, message)
 }
