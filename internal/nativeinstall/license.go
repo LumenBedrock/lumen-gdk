@@ -44,12 +44,34 @@ type contentLicenseResponse struct {
 	}
 }
 
+// neutralLicenseMarket is the market Xodus asks with since its commit 31f9446:
+// a Store purchase made in another country can be refused for "US".
+const neutralLicenseMarket = "neutral"
+
+// retryNeutralMarket: Lumen change, a fallback only. A refused licence
+// (satisfaction failure) for a country market is asked once more with the
+// neutral market; the check stays fail-closed (only Microsoft's answer counts).
+func retryNeutralMarket(market string, refused bool) bool {
+	return refused && market != neutralLicenseMarket
+}
+
 func requestContentLicense(device, contentID string) contentLicenseResponse {
+	parsed := requestContentLicenseIn(device, contentID, active.options.Market)
+	if retryNeutralMarket(active.options.Market, parsed.SatisfactionFailure != nil) {
+		if alt := requestContentLicenseIn(device, contentID, neutralLicenseMarket); alt.SatisfactionFailure == nil {
+			log.Printf("Store content license: granted with market=%s after market=%s refused", neutralLicenseMarket, active.options.Market)
+			return alt
+		}
+	}
+	return parsed
+}
+
+func requestContentLicenseIn(device, contentID, market string) contentLicenseResponse {
 	challenge := base64.StdEncoding.EncodeToString([]byte("<?xml version=\"1.0\" encoding=\"utf-8\"?><ClientChallenge xmlns=\"http://schemas.microsoft.com/onestore/security/mkms/LicReq/v1\" Version=\"2\"><LicenseProtocolVersion>5</LicenseProtocolVersion><SigningKeyVersion>1</SigningKeyVersion><ClientVersion>2</ClientVersion></ClientChallenge>"))
 	body := map[string]any{
 		"clientChallenge": challenge, "concurrencyMode": "Rude", "contentId": contentID,
 		"deviceContext":  map[string]string{"hardwareManufacturer": "Public", "hardwareType": "Public", "mobileOperator": "Public"},
-		"licenseVersion": 4, "market": active.options.Market, "needKey": true, "keyOnly": true,
+		"licenseVersion": 4, "market": market, "needKey": true, "keyOnly": true,
 		"users": map[string]any{"S-1-5-21-0000000000-0000000000-0000000000-1001": []any{
 			map[string]string{"identityType": "Msa", "identityValue": userTicket, "localTicketReference": userReference},
 		}},
@@ -78,7 +100,7 @@ func requestContentLicense(device, contentID string) contentLicenseResponse {
 		if parsed.License != nil {
 			keyCount = len(parsed.License.Keys)
 		}
-		log.Printf("Store content license: market=%s satisfaction=%d key_count=%d", active.options.Market, failure.Code, keyCount)
+		log.Printf("Store content license: market=%s satisfaction=%d key_count=%d description=%q", market, failure.Code, keyCount, failure.Description)
 	}
 	return parsed
 }

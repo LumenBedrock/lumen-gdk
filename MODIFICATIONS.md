@@ -114,6 +114,11 @@ carry a "Lumen change" comment.
   platforms (the page opens in the default browser, the code is a notice
   line); the launcher sets it only as a fallback after the account picker
   failed. The normal sign-in is unchanged.
+- 2026-12-16 `internal/nativeinstall/license.go`: a content licence refused for
+  the "US" market is asked once more with the "neutral" market (as Xodus does
+  since its commit 31f9446; a Store purchase from another country could be
+  refused); fail-closed, only Microsoft's answer counts. The refusal's
+  description is logged with its code. Test in `license_windows_test.go`.
 
 ## Build input that is not source
 
