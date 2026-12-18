@@ -257,7 +257,7 @@ func runAccountStatus(c *Ctx) error {
 	refresh := c.Bool("refresh")
 	ctx := c.Context()
 	st, err := accountIdentity(ctx, refresh)
-	if err == nil && c.Bool("use-windows-account") && !st.SignedIn && !acct.hasSaved() {
+	if err == nil && runtime.GOOS == "windows" && c.Bool("use-windows-account") && !st.SignedIn && !acct.hasSaved() {
 		err = acct.signInDefault(ctx)
 		switch {
 		case err == nil, errors.Is(err, xbox.ErrAccountChanged):

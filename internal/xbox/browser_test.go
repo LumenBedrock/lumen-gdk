@@ -21,6 +21,12 @@ func browserTestHTTP(t *testing.T, handler browserTestTransport) {
 	t.Cleanup(func() { httpClient = original; ConfigureAccountSelection("", nil) })
 }
 
+func MockBrowserHTTP(t *testing.T, handler func(*http.Request) (int, string)) {
+	browserTestHTTP(t, func(req *http.Request) (*http.Response, error) {
+		return browserTestResponse(handler(req))
+	})
+}
+
 func browserTestResponse(status int, body string) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 }

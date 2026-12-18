@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"sync/atomic"
 
@@ -25,7 +24,7 @@ type wamAccountSelection struct {
 	Keys           []cachedContentKey `json:",omitempty"`
 }
 
-// RestoreSharedAccount loads the selected account and its protected browser refresh token on macOS.
+// RestoreSharedAccount loads the selected account and its protected browser refresh token.
 func RestoreSharedAccount(ctx context.Context, dir string) error {
 	return xbox.RestoreAccountSelection(ctx, func() (id, refresh string, err error) {
 		selectionMu.Lock()
@@ -84,22 +83,10 @@ func ForgetSharedAccount(dir string) (err error) {
 }
 
 func SignInBrowserAccount(ctx context.Context, dir string, notify func(xbox.BrowserSignInCode)) error {
-	persist := browserRefreshSaver(dir)
-	if persist == nil {
-		persist = func(id, previous, _ string) error {
-			if previous != "" {
-				return nil
-			}
-			return saveSharedAccountSelection(dir, id, "", "")
-		}
-	}
-	return xbox.SignInBrowser(ctx, notify, persist)
+	return xbox.SignInBrowser(ctx, notify, browserRefreshSaver(dir))
 }
 
 func browserRefreshSaver(dir string) xbox.BrowserRefreshSaver {
-	if runtime.GOOS != "darwin" {
-		return nil
-	}
 	return func(id, previous, next string) error {
 		return saveSharedAccountSelection(dir, id, previous, next)
 	}
