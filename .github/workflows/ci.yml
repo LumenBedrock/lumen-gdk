@@ -58,7 +58,6 @@ jobs:
           path: internal/leviloader/LeviLauncher.dll
           retention-days: 1
           if-no-files-found: error
-          retention-days: 1  # build files count against the org's 0.5 GB of free storage
 
   quality:
     name: Quality gates
