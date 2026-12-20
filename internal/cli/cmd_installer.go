@@ -193,6 +193,8 @@ func init() {
 		"ERR_AUTH_DEVICE_TOKEN":      {Exit: ExitNetwork, Message: "Microsoft did not issue a device licence token", Hint: "turn off any proxy or network accelerator, check the system clock, then try again"},
 		"ERR_LICENSE_NOT_ENTITLED": {Exit: ExitAuth, Message: "the signed-in Microsoft account does not own Minecraft for Windows",
 			Hint: ProgramName + " account login (with the account that bought the game)"},
+		"ERR_LICENSE_DEVICE_LIMIT": {Exit: ExitAuth, Message: "Microsoft refused the licence: this Microsoft account has too many devices for Store apps and games",
+			Hint: "remove an old device at https://account.microsoft.com/devices/content, then try again"},
 		"ERR_LICENSE_FULL_REQUIRED":   {Exit: ExitAuth, Message: "the signed-in account only has a trial licence; the full game is needed"},
 		"ERR_LICENSE_DEVICE_MISMATCH": {Exit: ExitAuth, Message: "the game licence belongs to another device"},
 		"ERR_LICENSE_MISSING_KEY":     {Exit: ExitAuth, Message: "no decryption key was granted for this build"},

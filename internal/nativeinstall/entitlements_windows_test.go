@@ -21,6 +21,7 @@ func TestContentLicenseStates(t *testing.T) {
 		{"full", licenseJSON(`<License><LicenseInfo Type="Full"/></License>`), "authorized"},
 		{"trial", licenseJSON(`<License><LicenseInfo Type="Trial"/></License>`), "trial"},
 		{"denied", `{"satisfactionFailure":{"code":1}}`, "not_entitled"},
+		{"device-group-full", `{"satisfactionFailure":{"code":501,"description":"Device group is full, please remove a device and try again."}}`, "device_limit"},
 		{"empty", `{}`, "error"},
 		{"empty-keys", `{"license":{"keys":[]}}`, "error"},
 		{"invalid-encoding", `{"license":{"keys":[{"value":"!"}]}}`, "error"},

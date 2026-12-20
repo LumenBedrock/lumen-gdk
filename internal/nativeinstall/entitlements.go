@@ -105,6 +105,9 @@ func validContentID(id string) bool {
 func contentLicenseState(parsed contentLicenseResponse) string {
 	// A satisfaction failure means this request was not granted. Do not claim
 	// permanent ownership or infer it from catalog availability / Xbox sign-in.
+	if deviceGroupFull(parsed) {
+		return "device_limit"
+	}
 	if parsed.SatisfactionFailure != nil {
 		return "not_entitled"
 	}

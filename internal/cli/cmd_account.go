@@ -26,7 +26,7 @@ type accountStatus struct {
 	Elevated bool             `json:"elevated"`
 }
 
-// accountLicenses holds authorized, trial, not_entitled or error per edition.
+// accountLicenses holds authorized, trial, not_entitled, device_limit or error per edition.
 type accountLicenses struct {
 	Release string `json:"release"`
 	Preview string `json:"preview"`
@@ -184,12 +184,12 @@ func accountIdentity(ctx context.Context, refresh bool) (accountStatus, error) {
 	return st, nil
 }
 
-// normalizeLicenses maps a licence result to the four documented values and
+// normalizeLicenses maps a licence result to the documented values and
 // discards a result for another account, as the window does.
 func normalizeLicenses(l nativeinstall.GameLicenses, xuid string) *accountLicenses {
 	norm := func(s string) string {
 		switch s {
-		case "authorized", "trial", "not_entitled":
+		case "authorized", "trial", "not_entitled", "device_limit":
 			return s
 		}
 		return "error"
@@ -208,6 +208,8 @@ func licenseText(s string) string {
 		return "trial"
 	case "not_entitled":
 		return "not owned"
+	case "device_limit":
+		return "refused: too many Store devices on this Microsoft account"
 	}
 	return "unknown (the licence check failed)"
 }

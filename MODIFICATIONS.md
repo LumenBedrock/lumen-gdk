@@ -119,6 +119,12 @@ carry a "Lumen change" comment.
   since its commit 31f9446; a Store purchase from another country could be
   refused); fail-closed, only Microsoft's answer counts. The refusal's
   description is logged with its code. Test in `license_windows_test.go`.
+- 2026-12-20 `internal/nativeinstall/license.go`, `entitlements.go`,
+  `internal/cli`, `internal/diagnose`: Microsoft's "Device group is full"
+  refusal (the account has its maximum of Store devices) is its own licence
+  state `device_limit` / error `ERR_LICENSE_DEVICE_LIMIT` instead of
+  `not_entitled`, so the launcher can tell the player to remove an old device.
+  Test in `entitlements_windows_test.go`.
 
 ## Build input that is not source
 
