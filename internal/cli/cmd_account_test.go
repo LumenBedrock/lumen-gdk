@@ -26,6 +26,7 @@ type fakeAccount struct {
 	signedOut  bool
 	elevated   bool
 	restoreErr error
+	parked     []string
 }
 
 func installFakeAccount(t *testing.T) *fakeAccount {
@@ -61,7 +62,47 @@ func installFakeAccount(t *testing.T) *fakeAccount {
 		return nil
 	}
 	acct.signOut = func() error { f.signedOut = true; f.saved = false; return nil }
+	acct.park = func(tag string) error {
+		for _, p := range f.parked {
+			if p == tag {
+				return nil
+			}
+		}
+		f.parked = append(f.parked, tag)
+		return nil
+	}
+	acct.saved = func() []string { return append([]string{}, f.parked...) }
+	acct.switchTo = func(tag string) error {
+		for _, p := range f.parked {
+			if p == tag {
+				f.tag, f.saved = tag, true
+				return nil
+			}
+		}
+		return &nativeinstall.Error{Code: "ERR_AUTH_ACCOUNT_UNKNOWN", Reason: "no saved account with this name"}
+	}
 	return f
+}
+
+func TestAccountSwitchBetweenSavedAccounts(t *testing.T) {
+	h := newHarness(t)
+	f := installFakeAccount(t)
+	f.saved = true
+	f.lic = nativeinstall.GameLicenses{Release: "authorized", Preview: "authorized"}
+	code, out, _ := h.run("account", "status", "--json")
+	var st accountStatus
+	if code != 0 || json.Unmarshal([]byte(out), &st) != nil || len(st.Accounts) != 1 || st.Accounts[0] != "Steve123" {
+		t.Fatalf("status lists the signed-in account: %d %q", code, out)
+	}
+	f.tag = "Alex"
+	h.run("account", "status", "--json") // signing in another account keeps both
+	code, out, _ = h.run("account", "switch", "Steve123", "--json")
+	if code != 0 || json.Unmarshal([]byte(out), &st) != nil || st.Gamertag != "Steve123" || len(st.Accounts) != 2 {
+		t.Fatalf("switch: %d %q", code, out)
+	}
+	if code, _, errOut := h.run("account", "switch", "Nobody", "--json"); code == 0 || !strings.Contains(errOut, "ERR_AUTH_ACCOUNT_UNKNOWN") {
+		t.Fatalf("unknown account must fail: %d %q", code, errOut)
+	}
 }
 
 func TestAccountStatusSignedOut(t *testing.T) {

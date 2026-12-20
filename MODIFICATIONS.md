@@ -125,6 +125,14 @@ carry a "Lumen change" comment.
   state `device_limit` / error `ERR_LICENSE_DEVICE_LIMIT` instead of
   `not_entitled`, so the launcher can tell the player to remove an old device.
   Test in `entitlements_windows_test.go`.
+- 2026-12-20 `internal/nativeinstall/account_selection.go`,
+  `internal/cli/cmd_account.go`: several saved accounts, as on Linux. Every
+  account that signed in keeps a protected copy of its selection (account id,
+  browser refresh token, gamertag; no content keys) in `saved-accounts/`.
+  `account status`/`login` list them under `accounts`; new command
+  `account switch <gamertag>` selects one again without a picker; sign-out
+  forgets only the current account's copy. Tests in
+  `account_selection_windows_test.go` and `cmd_account_test.go`.
 
 ## Build input that is not source
 
