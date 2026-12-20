@@ -48,6 +48,14 @@ type contentLicenseResponse struct {
 // a Store purchase made in another country can be refused for "US".
 const neutralLicenseMarket = "neutral"
 
+// deviceGroupFull: Lumen change. Microsoft refuses a licence with "Device group is
+// full, please remove a device" when the account already has its maximum of Store
+// devices; the account may still own the game, so this is not "not entitled".
+// shortcut: matched on Microsoft's English description text, switch to a code if Microsoft documents one
+func deviceGroupFull(parsed contentLicenseResponse) bool {
+	return parsed.SatisfactionFailure != nil && strings.Contains(strings.ToLower(parsed.SatisfactionFailure.Description), "device group is full")
+}
+
 // retryNeutralMarket: Lumen change, a fallback only. A refused licence
 // (satisfaction failure) for a country market is asked once more with the
 // neutral market; the check stays fail-closed (only Microsoft's answer counts).
@@ -123,6 +131,9 @@ func parseContentLicense(parsed contentLicenseResponse, requireFull bool) (keys 
 			clearLicensedKeys(keys)
 		}
 	}()
+	if deviceGroupFull(parsed) {
+		failCode("ERR_LICENSE_DEVICE_LIMIT", "the Microsoft account has too many Store devices")
+	}
 	if parsed.SatisfactionFailure != nil {
 		failCode("ERR_LICENSE_NOT_ENTITLED", "account has no entitlement for this package")
 	}

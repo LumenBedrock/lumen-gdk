@@ -414,6 +414,8 @@ func giCheckLicence(c *Ctx, channel string) error {
 		return nil
 	case "not_entitled":
 		return Backend("ERR_LICENSE_NOT_ENTITLED")
+	case "device_limit":
+		return Backend("ERR_LICENSE_DEVICE_LIMIT")
 	}
 	c.Verbosef("The game licence could not be checked (%s); continuing", Dash(state))
 	return nil

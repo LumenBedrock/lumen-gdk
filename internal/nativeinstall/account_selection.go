@@ -3,9 +3,13 @@ package nativeinstall
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -74,6 +78,11 @@ func ForgetSharedAccount(dir string) (err error) {
 		}
 		lock := lockAccountSelection(dir)
 		defer closeCacheLock(lock)
+		var current wamAccountSelection // Lumen change: sign-out also forgets this account's saved copy
+		if loadProtected(filepath.Join(dir, "wam-account.dpapi"), &current) == nil && current.AccountID != "" {
+			_ = os.Remove(parkedPath(dir, current.AccountID))
+		}
+		clearCachedKeys(current.Keys)
 		if e := os.Remove(filepath.Join(dir, "wam-account.dpapi")); e != nil && !os.IsNotExist(e) {
 			return &Error{Code: "ERR_AUTH_ACCOUNT_SELECTION", Reason: "cannot remove saved account", cause: e}
 		}
@@ -128,8 +137,92 @@ func saveSharedAccount(dir, id, previousRefresh, refresh string, onlyIfMissing b
 	if e := saveProtected(path, saved); e != nil {
 		return &Error{Code: "ERR_AUTH_ACCOUNT_SELECTION", Reason: "cannot save selected account", cause: e}
 	}
+	var parked parkedAccount // Lumen change: a rotated browser refresh token also reaches the saved copy
+	if loadProtected(parkedPath(dir, id), &parked) == nil && parked.BrowserRefresh != refresh {
+		parked.BrowserRefresh = refresh
+		_ = saveProtected(parkedPath(dir, id), parked)
+	}
 	if changed {
 		selectionEpoch.Add(1)
 	}
 	return nil
+}
+
+// Lumen change: several saved accounts, switched from the launcher as on
+// Linux. Each account that was signed in keeps a protected copy of its
+// selection (account id, browser refresh token, gamertag; never content keys)
+// under saved-accounts/. Switching makes one of them the selection again;
+// the content keys of the account that was selected are dropped as before.
+type parkedAccount struct {
+	AccountID      string
+	BrowserRefresh string `json:",omitempty"`
+	Gamertag       string
+}
+
+func parkedPath(dir, id string) string {
+	h := sha256.Sum256([]byte(id))
+	return filepath.Join(dir, "saved-accounts", hex.EncodeToString(h[:12])+".dpapi")
+}
+
+// ParkSharedAccount keeps a copy of the selected account under its gamertag.
+// No selection (signed out) is not an error.
+func ParkSharedAccount(dir, gamertag string) (err error) {
+	gamertag = strings.TrimSpace(gamertag)
+	if gamertag == "" {
+		return nil
+	}
+	selectionMu.Lock()
+	defer selectionMu.Unlock()
+	defer recoverFailure(&err)
+	lock := lockAccountSelection(dir)
+	defer closeCacheLock(lock)
+	var saved wamAccountSelection
+	e := loadProtected(filepath.Join(dir, "wam-account.dpapi"), &saved)
+	clearCachedKeys(saved.Keys)
+	if e != nil || saved.AccountID == "" {
+		return nil
+	}
+	secureCache(filepath.Join(dir, "saved-accounts"))
+	return saveProtected(parkedPath(dir, saved.AccountID), parkedAccount{saved.AccountID, saved.BrowserRefresh, gamertag})
+}
+
+func loadParked(dir string) []parkedAccount {
+	files, _ := filepath.Glob(filepath.Join(dir, "saved-accounts", "*.dpapi"))
+	var out []parkedAccount
+	for _, f := range files {
+		var p parkedAccount
+		if loadProtected(f, &p) == nil && p.AccountID != "" && p.Gamertag != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// SavedAccounts lists the gamertags of every saved account, sorted.
+func SavedAccounts(dir string) []string {
+	selectionMu.Lock()
+	defer selectionMu.Unlock()
+	names := []string{}
+	for _, p := range loadParked(dir) {
+		names = append(names, p.Gamertag)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// SwitchSharedAccount makes the saved account with this gamertag the selection.
+func SwitchSharedAccount(dir, gamertag string) error {
+	selectionMu.Lock()
+	var found *parkedAccount
+	for _, p := range loadParked(dir) {
+		if strings.EqualFold(p.Gamertag, strings.TrimSpace(gamertag)) {
+			found = &p
+			break
+		}
+	}
+	selectionMu.Unlock()
+	if found == nil {
+		return &Error{Code: "ERR_AUTH_ACCOUNT_UNKNOWN", Reason: "no saved account with this name"}
+	}
+	return saveSharedAccount(dir, found.AccountID, "", found.BrowserRefresh, false)
 }

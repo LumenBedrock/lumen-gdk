@@ -24,9 +24,10 @@ type accountStatus struct {
 	XUID     string           `json:"xuid"`
 	Licenses *accountLicenses `json:"licenses"` // null when signed out
 	Elevated bool             `json:"elevated"`
+	Accounts []string         `json:"accounts"` // Lumen change: gamertags of every saved account (switch), never logged
 }
 
-// accountLicenses holds authorized, trial, not_entitled or error per edition.
+// accountLicenses holds authorized, trial, not_entitled, device_limit or error per edition.
 type accountLicenses struct {
 	Release string `json:"release"`
 	Preview string `json:"preview"`
@@ -49,6 +50,9 @@ var acct = struct {
 	signIn        func(ctx context.Context) error
 	signInDefault func(ctx context.Context) error
 	signOut       func() error
+	park          func(gamertag string) error
+	saved         func() []string
+	switchTo      func(gamertag string) error
 }{
 	restore: RestoreAccount,
 	hasSaved: func() bool {
@@ -77,6 +81,11 @@ var acct = struct {
 		return nativeinstall.SignInDefaultSharedAccount(ctx, apppath.AccountsDir())
 	},
 	signOut: SignOut,
+	park:    func(tag string) error { return nativeinstall.ParkSharedAccount(apppath.AccountsDir(), tag) },
+	saved:   func() []string { return nativeinstall.SavedAccounts(apppath.AccountsDir()) },
+	switchTo: func(tag string) error {
+		return nativeinstall.SwitchSharedAccount(apppath.AccountsDir(), tag)
+	},
 }
 
 func init() {
@@ -114,7 +123,19 @@ stays known to Windows. Signing out while signed out does nothing.`,
 		Examples: []string{"account logout", "account logout --yes"},
 		Run:      runAccountLogout,
 	})
+	Register(&Command{
+		Path:    "account switch",
+		Summary: "make another saved account the launcher's account",
+		Description: `Every account that signed in is kept (Lumen change). Switching needs no
+picker while the account is still known to Windows; 'account status' lists
+the saved accounts under "accounts".`,
+		Args:    "<gamertag>",
+		MinArgs: 1, MaxArgs: 1,
+		Examples: []string{"account switch Steve --json"},
+		Run:      runAccountSwitch,
+	})
 	RegisterBackendErrors(map[string]BackendError{
+		"ERR_AUTH_ACCOUNT_UNKNOWN": {Exit: ExitAuth, Message: "no saved account has this name", Hint: ProgramName + " account login"},
 		"ERR_AUTH_ACCOUNT_SELECTION": {Exit: ExitAuth, Message: "the saved Microsoft account cannot be read",
 			Hint: ProgramName + " account login"},
 	})
@@ -184,12 +205,12 @@ func accountIdentity(ctx context.Context, refresh bool) (accountStatus, error) {
 	return st, nil
 }
 
-// normalizeLicenses maps a licence result to the four documented values and
+// normalizeLicenses maps a licence result to the documented values and
 // discards a result for another account, as the window does.
 func normalizeLicenses(l nativeinstall.GameLicenses, xuid string) *accountLicenses {
 	norm := func(s string) string {
 		switch s {
-		case "authorized", "trial", "not_entitled":
+		case "authorized", "trial", "not_entitled", "device_limit":
 			return s
 		}
 		return "error"
@@ -208,6 +229,8 @@ func licenseText(s string) string {
 		return "trial"
 	case "not_entitled":
 		return "not owned"
+	case "device_limit":
+		return "refused: too many Store devices on this Microsoft account"
 	}
 	return "unknown (the licence check failed)"
 }
@@ -232,6 +255,10 @@ func accountLicensesFor(c *Ctx, st *accountStatus, refresh bool) {
 }
 
 func renderAccount(c *Ctx, st accountStatus, signedInVerb string) error {
+	if st.SignedIn {
+		_ = acct.park(st.Gamertag) // a list without this account is still a working status
+	}
+	st.Accounts = acct.saved()
 	ids := []string{}
 	if st.SignedIn {
 		ids = append(ids, st.Gamertag)
@@ -299,6 +326,19 @@ func runAccountLogin(c *Ctx) error {
 	accountLicensesFor(c, &st, true)
 	st.Elevated = acct.elevated()
 	return renderAccount(c, st, "Signed in as")
+}
+
+func runAccountSwitch(c *Ctx) error {
+	if err := acct.switchTo(c.Arg(0)); err != nil {
+		return Backend(nativeinstall.AuthErrorCode(err)).WithDetail(err.Error())
+	}
+	st, err := accountIdentity(c.Context(), true)
+	if err != nil {
+		return err
+	}
+	accountLicensesFor(c, &st, false)
+	st.Elevated = acct.elevated()
+	return renderAccount(c, st, "Switched to")
 }
 
 func runAccountLogout(c *Ctx) error {

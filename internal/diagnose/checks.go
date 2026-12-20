@@ -280,7 +280,7 @@ func checkLicense(ctx context.Context, env *Env, req Request, _ *Instance) Check
 		switch state {
 		case "authorized":
 			statuses = append(statuses, StatusOK)
-		case "trial", "not_entitled":
+		case "trial", "not_entitled", "device_limit":
 			if len(channels) == 1 {
 				statuses = append(statuses, StatusFail)
 			} else {

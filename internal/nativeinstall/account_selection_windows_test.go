@@ -81,3 +81,49 @@ func TestSharedAccountFirstUseWithoutPreference(t *testing.T) {
 		t.Fatal("first use created an implicit account preference")
 	}
 }
+
+func TestSavedAccountsSwitchAndSignOut(t *testing.T) {
+	defer xbox.ConfigureAccountSelection("", nil)
+	dir := t.TempDir()
+	if err := saveSharedAccount(dir, "steve-id", "", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ParkSharedAccount(dir, "Steve"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveSharedAccount(dir, "browser:alex-id", "", "refresh-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ParkSharedAccount(dir, "Alex"); err != nil {
+		t.Fatal(err)
+	}
+	if got := SavedAccounts(dir); len(got) != 2 || got[0] != "Alex" || got[1] != "Steve" {
+		t.Fatalf("saved accounts: %v", got)
+	}
+	// a rotated refresh token reaches the saved copy too
+	if err := saveSharedAccount(dir, "browser:alex-id", "refresh-1", "refresh-2", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SwitchSharedAccount(dir, "steve"); err != nil {
+		t.Fatal(err)
+	}
+	var sel wamAccountSelection
+	if err := loadProtected(filepath.Join(dir, "wam-account.dpapi"), &sel); err != nil || sel.AccountID != "steve-id" {
+		t.Fatalf("switch did not select Steve: %v %q", err, sel.AccountID)
+	}
+	if err := SwitchSharedAccount(dir, "Alex"); err != nil {
+		t.Fatal(err)
+	}
+	if err := loadProtected(filepath.Join(dir, "wam-account.dpapi"), &sel); err != nil || sel.BrowserRefresh != "refresh-2" {
+		t.Fatalf("switch back lost the rotated token: %v %q", err, sel.BrowserRefresh)
+	}
+	if err := SwitchSharedAccount(dir, "Nobody"); AuthErrorCode(err) != "ERR_AUTH_ACCOUNT_UNKNOWN" {
+		t.Fatalf("unknown account: %v", err)
+	}
+	if err := ForgetSharedAccount(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := SavedAccounts(dir); len(got) != 1 || got[0] != "Steve" {
+		t.Fatalf("sign-out must forget only Alex: %v", got)
+	}
+}
