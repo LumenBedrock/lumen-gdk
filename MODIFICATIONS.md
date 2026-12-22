@@ -18,6 +18,29 @@ carry a "Lumen change" comment.
 
 ## New files
 
+- Windows `internal/cli/discord_windows.go` and `internal/xbox/discord_windows.go`
+  implement `account link-discord --json` without sign-in UI. The helper
+  reads one stdin JSON line with a 32-character lowercase hex `state` and a
+  64-character lowercase hex `secret`. It restores only the saved account,
+  requests XSTS for the dedicated `https://presence.lumenclient.net/` relying
+  party, and posts the two fields to the fixed HTTPS proof endpoint. Redirects
+  are disabled for the link flow. Only HTTP 200 with `accepted: true` succeeds;
+  stdout then contains `{"accepted":true}`. Failure reports a generic error
+  without credentials. The command has a 45-second timeout and the proof
+  request a 15-second timeout. The relying party requires Xbox service approval.
+  Windows unit tests cover account selection, token separation and redirects.
+- Build the isolated Windows test helper with
+  `powershell -File tests/discord-link/build.ps1`. Its default output is
+  `%TEMP%/LmnDiscordWin/build/fake-link-gdk.exe`. Run it with
+  `account link-discord --json`, set only `LUMEN_TEST_PROOF_URL` to a
+  loopback `http://127.0.0.1:<port>/xbox/windows-proof` URL, set
+  `LUMEN_TEST_SIGNED_XSTS` to the synthetic test JWE and supply
+  the JSON line on stdin. The test overlay replaces account restoration and
+  Xbox HTTP with a synthetic session and loopback transport. It is never used
+  by the production build.
+- `internal/xbox/rest.go`, `request_windows.go` and `browser.go` support
+  redirect-free HTTP for the link flow while preserving other requests.
+
 - 2026-12-05 `cmd/lumen-gdk/main.go`: entry point. Runs `internal/cli`
   (`cli.Run`) without the window; with `LUMEN_GDK_LAUNCHER=1` it first calls
   `cli.LauncherMode()`. It refuses to start when `apppath.LumenGDK()` is

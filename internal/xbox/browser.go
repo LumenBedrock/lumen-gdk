@@ -55,7 +55,7 @@ func browserPost(ctx context.Context, endpoint string, values url.Values, out an
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := httpClient.Do(req)
+	resp, err := xboxClientFor(ctx).Do(req)
 	if err != nil {
 		return 0, err
 	}

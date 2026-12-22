@@ -1,0 +1,12 @@
+//go:build windows
+package cli
+import (
+ "os"
+ "testing"
+ "github.com/liteldev/LeviLauncher/internal/xbox"
+)
+func TestMain(m *testing.M) {
+ if len(os.Args) != 4 || os.Args[1] != "account" || os.Args[2] != "link-discord" || os.Args[3] != "--json" { os.Exit(2) }
+ if !xbox.SetupDiscordFixture(os.Getenv("LUMEN_TEST_PROOF_URL")) { os.Exit(2) }
+ os.Exit(run(os.Args[1:], &Streams{Stdin:os.Stdin,Stdout:os.Stdout,Stderr:os.Stderr}))
+}

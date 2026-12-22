@@ -1,0 +1,53 @@
+//go:build windows
+
+package xbox
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+)
+
+type fixtureTransport func(*http.Request) (*http.Response, error)
+
+func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func SetupDiscordFixture(target string) bool {
+	u, err := url.Parse(target)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.Path != "/xbox/windows-proof" || u.RawQuery != "" || u.User != nil || u.Fragment != "" {
+		return false
+	}
+	token := os.Getenv("LUMEN_TEST_SIGNED_XSTS")
+	if token == "" || len(token) > 16384 || strings.ContainsAny(token, " \t\r\n") {
+		return false
+	}
+	reply, err := json.Marshal(map[string]any{
+		"Token": token,
+		"DisplayClaims": map[string]any{"xui": []any{map[string]string{
+			"xid": "2535400000000027", "uhs": "123456789",
+		}}},
+	})
+	if err != nil {
+		return false
+	}
+	ConfigureAccountSelection("fixture", nil)
+	cached = &session{accountID: "fixture", xuid: "2535400000000027", uhs: "123456789", userToken: "fixture-user", xsts: "fixture-general", exp: time.Now().Add(time.Hour)}
+	httpClient = &http.Client{Transport: fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.String() {
+		case "https://xsts.auth.xboxlive.com/xsts/authorize":
+			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(reply)))}, nil
+		case discordProofURL:
+			q := r.Clone(r.Context())
+			q.URL = u
+			q.Host = u.Host
+			return http.DefaultTransport.RoundTrip(q)
+		default:
+			return nil, errDiscordProof
+		}
+	})}
+	return true
+}

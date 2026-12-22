@@ -18,7 +18,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "lumen-gdk: this build cannot tell its own data folder (no Go build information); not starting")
 		os.Exit(1)
 	}
-	if os.Getenv("LUMEN_GDK_LAUNCHER") == "1" {
+	// This command owns stdin. LauncherMode otherwise consumes it to watch
+	// for cancellation, racing the JSON reader.
+	linkDiscord := len(os.Args) >= 3 && os.Args[1] == "account" && os.Args[2] == "link-discord"
+	if os.Getenv("LUMEN_GDK_LAUNCHER") == "1" && !linkDiscord {
 		cli.LauncherMode()
 	}
 	os.Exit(cli.Run(os.Args[1:]))

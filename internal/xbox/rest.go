@@ -13,6 +13,19 @@ import (
 
 var httpClient = httpx.NewClient(30 * time.Second)
 
+// Sensitive link requests must not follow redirects, including during token
+// acquisition. Other Xbox operations retain their existing HTTP behavior.
+type noRedirectKey struct{}
+
+func xboxClientFor(ctx context.Context) *http.Client {
+	if ctx.Value(noRedirectKey{}) != true {
+		return httpClient
+	}
+	client := *httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
+}
+
 func postJSONContext(ctx context.Context, url, contract, auth string, body, out any) error {
 	buf, err := json.Marshal(body)
 	if err != nil {
