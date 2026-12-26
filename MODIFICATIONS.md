@@ -134,6 +134,32 @@ carry a "Lumen change" comment.
   forgets only the current account's copy. Tests in
   `account_selection_windows_test.go` and `cmd_account_test.go`.
 
+## Windows skin packs and instance isolation
+
+For a native GDK release, [`GetContentRoots`](internal/mcservice/versions.go)
+resolves the user data base to `%APPDATA%\Minecraft Bedrock` by default or
+`<Instances>\<instance>\Minecraft Bedrock` with data isolation enabled.
+Preview uses `Minecraft Bedrock Preview`. Resolve the active base before
+checking for duplicate packs.
+
+- Shared user packs live under `<base>\Users\Shared\games\com.mojang\skin_packs`.
+  [`SkinPackDirectories`](internal/contentmgr/service.go) also lists a valid
+  player's `games\com.mojang\skin_packs` and any existing legacy `skin_packs`
+  under that player's directory. [The listing test](internal/contentmgr/pack_list_test.go)
+  covers these paths. A successful listing alone cannot verify game startup.
+- The executable's `data\skin_packs` contains game assets. Keep pack imports,
+  copies and backups out of this directory. Changing the user data base leaves
+  these files in place.
+
+On Windows 1.26.71.1, a personal pack replacing `data\skin_packs\custom`
+left all five Dressing Room slots spinning after restart. With the game
+closed, back up the full pack outside scanned paths, restore the original
+template and keep one intact copy of the personal pack under its own user
+folder. Verify the template's manifest header UUID
+`aaaaaaaa-7b21-4637-9b63-8ad63622ef01` and empty `skins.json` array
+(`"skins": []`). Check the saved character and all five slots on two full
+launches of the same instance. The cause of the original overwrite is unknown.
+
 ## Build input that is not source
 
 - `internal/leviloader/LeviLauncher.dll` is an empty file (git-ignored, as
